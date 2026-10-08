@@ -1,0 +1,12 @@
+torch>=2.2
+numpy>=1.26
+pandas>=2.1
+scikit-learn>=1.4
+xgboost>=2.0
+matplotlib>=3.8
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+streamlit>=1.33
+altair>=5.2
+pytest>=8.0
