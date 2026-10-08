@@ -1,132 +1,243 @@
-# AirCast — 72-hour PM2.5 forecasting for Indian cities
+<div align="center">
 
-Deep-learning forecaster that reads the last 7 days of hourly air-quality readings and predicts
-PM2.5 for each of the next 72 hours. Trained on 5 years of CPCB data from 7 Indian cities and
-benchmarked against classical baselines on a held-out year that includes Diwali 2019, the
-2019–20 winter smog season and the COVID-19 lockdown.
+# 🌫️ AirCast
 
-Built as the forecasting layer for **KAAI**, a microalgae air purifier by Matiyari Technology:
-the same pipeline accepts any hourly sensor log through a small adapter (`load_sensor_csv`,
-`POST /forecast`), so KAAI units can be plugged in once they log data.
+### Forecasting India's air pollution 72 hours ahead with deep learning
 
-![Forecast error vs lead time](reports/figures/rmse_vs_horizon.png)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+
+**Deep Learning Project · B.Tech CSE (Data Science), Semester V · Manipal University Jaipur**
+Author: **Mayank** · Guide: **Dr. Ram Kumar**
+
+</div>
+
+---
+
+AirCast reads the **last 7 days** of hourly air-quality readings and predicts **PM2.5 for each of the
+next 72 hours**. It is trained on 5.5 years of official CPCB data from **7 Indian cities**, compares
+**LSTM, GRU and PatchTST (a time-series Transformer)** against strong classical baselines, and is
+evaluated on a full held-out year containing Diwali 2019, the 2019–20 winter smog season and the
+COVID-19 lockdown. It ships as a **FastAPI service**, a **Streamlit dashboard** and a **Docker** image.
+
+> **Headline:** the GRU cuts 72-hour forecast error by **21%** versus persistence
+> (RMSE 35.8 vs 45.2 µg/m³) over 61,000 forecasts in a year it never saw.
+
+<p align="center"><img src="reports/figures/presentation/window_dark.png" alt="A typical 72-hour forecast for Delhi" width="100%"></p>
+<p align="center"><sub>A typical (median-error) Delhi winter forecast: 7 days of input on the left, the GRU's 72-hour forecast (green) against what actually happened (white).</sub></p>
+
+## Contents
+
+- [Why this problem](#why-this-problem)
+- [Dataset](#dataset)
+- [Method](#method)
+- [Results](#results)
+- [Quick start](#quick-start)
+- [API](#api)
+- [Project structure](#project-structure)
+- [Limitations and future work](#limitations-and-future-work)
+- [KAAI integration](#kaai-integration)
+
+## Why this problem
+
+Between 2015 and 2020, Delhi's PM2.5 averaged **117.7 µg/m³**. It was above India's 24-hour limit
+(60 µg/m³) on **72% of days**, and "Severe" (above 250 µg/m³) on **147 days**. Today we react once the
+air is already bad. A reliable 1–3 day forecast lets schools, hospitals, citizens and air-purification
+systems act *before* a spike.
+
+Pollution is also highly patterned. Seasons, daily cycles and multi-day persistence make it a good fit
+for sequence models:
+
+<p align="center"><img src="reports/figures/presentation/seasonality_light.png" alt="Average PM2.5 by month and city" width="80%"></p>
+<p align="center"><sub>Average PM2.5 (µg/m³) by month, 2015–2020. Northern winters run 4–5× monsoon levels.</sub></p>
+
+## Dataset
+
+| | |
+|---|---|
+| Source | Central Pollution Control Board (CPCB), via Kaggle: [Air Quality Data in India (2015–2020)](https://www.kaggle.com/datasets/rohanrao/air-quality-data-in-india) |
+| Cities | Delhi, Lucknow, Jaipur, Kolkata, Hyderabad, Chennai, Bengaluru (≥90% PM2.5 coverage) |
+| Period | January 2015 – July 2020, hourly |
+| Size | 287k hourly records, 94% with a measured PM2.5 value |
+| Inputs per hour (12) | PM2.5, NO2, CO, SO2, O3 · a "PM2.5 was measured" flag · hour, weekday and day-of-year as sin/cos |
+
+PM10 is excluded because it is mostly missing for Lucknow and Chennai. The raw data is not
+redistributed here. Download `city_hour.csv` into `data/raw/`.
+
+## Method
+
+### Pipeline
+
+```
+city_hour.csv
+  → clean    hourly grid · readings > 1000 µg/m³ dropped as sensor errors
+  → fill     gaps ≤ 24 h interpolated; longer gaps stay missing and flagged
+  → scale    log1p, then per-city z-score fitted on training years only
+  → window   168 h of input → next 72 h of PM2.5
+  → train    LSTM | GRU | PatchTST | XGBoost | persistence
+  → evaluate on measured hours only → FastAPI + Streamlit
+```
+
+**No fake targets:** interpolated hours may appear in the *input*, but the loss and every metric use
+only genuinely measured readings.
+
+### Evaluation split (chronological, never shuffled)
+
+| Split | Period | Forecast windows |
+|---|---|---|
+| Train | 2015 – 2018 | 28,679 (an origin every 6 h) |
+| Validation | Jan – Jun 2019 | 9,975 |
+| **Test** | **Jul 2019 – Jun 2020** | **60,998 (every hour)** |
+
+A window belongs to a split only if its whole 72-hour forecast lies inside it. The model is chosen
+on **validation loss only**; the test year is never used to choose anything.
+
+### Models
+
+| Model | Type | Details |
+|---|---|---|
+| Persistence | Baseline | Next 72 h = the last observed hour |
+| XGBoost | Baseline | 53 engineered lag, rolling, co-pollutant and calendar features; one model per horizon |
+| LSTM / GRU | Deep (RNN) | 2 layers × 64 units → final state + city embedding → MLP → all 72 hours at once (77k–90k params) |
+| PatchTST | Deep (Transformer) | [Nie et al., ICLR 2023](https://arxiv.org/abs/2211.14730): RevIN, 24-h patches (stride 12) as tokens, shared 3-layer encoder (4 heads); the head combines PM2.5 tokens, a pooled pollutant summary and a city embedding (217k params) |
+
+**Training:** masked Huber loss · AdamW with a one-cycle schedule (peak LR 1e-3) · batch 256 ·
+gradient clipping 1.0 · up to 12 epochs with early stopping (patience 3) · trained on a 2-core CPU.
 
 ## Results
 
-Held-out test year **Jul 2019 – Jun 2020**, 61,000 forecast windows across 7 cities.
-Errors in µg/m³ on genuinely observed hours only (interpolated hours are never scored).
+Held-out test year, 7 cities. Errors in µg/m³ on measured hours only.
 
-| Model | RMSE 24h | RMSE 48h | RMSE 72h | MAE (avg) | AQI-band accuracy @24h | Error reduction vs persistence |
+| Model | RMSE 24h | RMSE 48h | RMSE 72h | MAE (avg) | AQI-band accuracy @24h | vs persistence |
 |---|---|---|---|---|---|---|
-| Persistence (baseline) | 34.5 | 41.3 | 45.2 | 20.8 | 63.0% | — |
-| XGBoost (baseline) | 30.2 | 34.3 | 35.8 | **17.6** | **64.9%** | 17.1% |
-| LSTM | 30.2 | 34.2 | 36.0 | 18.4 | 63.2% | 17.0% |
-| **GRU (selected)** | **30.1** | **34.2** | **35.8** | 18.0 | 64.1% | **17.3%** |
-| PatchTST (Transformer) | 31.3 | 35.9 | 37.8 | 18.2 | 64.4% | 13.2% |
+| Persistence | 34.5 | 41.3 | 45.2 | 20.8 | 63.0% | — |
+| XGBoost | 30.2 | 34.3 | 35.8 | **17.6** | **64.9%** | −17.1% |
+| LSTM | 30.2 | 34.2 | 36.0 | 18.4 | 63.2% | −17.0% |
+| **GRU (selected)** | **30.1** | **34.2** | **35.8** | 18.0 | 64.1% | **−17.3%** |
+| PatchTST | 31.3 | 35.9 | 37.8 | 18.2 | 64.4% | −13.2% |
 
-**Findings**
+<table>
+<tr>
+<td width="50%"><img src="reports/figures/presentation/horizon_light.png" alt="Error vs hours ahead"></td>
+<td width="50%"><img src="reports/figures/presentation/cities_light.png" alt="Error by city"></td>
+</tr>
+<tr>
+<td><sub>Error vs lead time: persistence wins only at hour 1; by day 3 the learned models are ~9 µg/m³ better.</sub></td>
+<td><sub>Every city improves. Biggest gains in Chennai (−22%) and Bengaluru (−20%); Delhi is hardest (−10%).</sub></td>
+</tr>
+</table>
 
-- All learned models cut error 13–17% versus persistence, and the gain grows with lead time
-  (−21% RMSE at 72 h for the GRU).
-- The GRU was selected on **validation loss** (the test year was never used for choosing).
-  It is best on RMSE, but a well-tuned XGBoost on engineered lag features is effectively tied
-  (within 0.1 µg/m³ RMSE) and slightly better on MAE. On this dataset the bottleneck is the inputs, not the architecture.
-- PatchTST overfit after 4 epochs: with ~29k training windows the Transformer has more capacity
-  than the data can support.
-- Every model under-predicts extreme smog spikes (600–850 µg/m³ in Delhi, Nov 2019). These are
-  driven by stubble burning and weather inversions, and the dataset contains neither weather nor
-  fire data. That is the clearest path to improvement (see *Next steps*).
-- Error tracks pollution level: 24-h RMSE ranges from 11 µg/m³ (Hyderabad) to 52 µg/m³ (Delhi).
+<p align="center"><img src="reports/figures/presentation/diwali_dark.png" alt="Diwali 2019 stress test" width="100%"></p>
+<p align="center"><sub>Stress test, Delhi around Diwali 2019 (24-hour-ahead forecasts). The GRU tracks the daily rhythm but under-predicts 600–850 µg/m³ smog spikes.</sub></p>
 
-| Diwali 2019 & November smog (Delhi) | Error by city |
-|---|---|
-| ![](reports/figures/delhi_diwali_2019.png) | ![](reports/figures/rmse_by_city.png) |
+### Key findings
 
-## How it works
+1. **Inputs beat architecture.** GRU, LSTM and a tuned XGBoost land within 1% of each other. The GRU
+   is best on RMSE, but XGBoost is effectively tied (within 0.1 µg/m³) and slightly better on MAE.
+2. **Transformers need data.** PatchTST peaked at epoch 4 and then overfit: 217k parameters for 29k
+   training windows is too much capacity.
+3. **Extreme spikes come from outside the data.** Firecrackers, crop fires and weather inversions drive
+   Delhi's worst days, and the dataset contains no weather or fire information.
 
-```
-city_hour.csv ──► clean (hourly grid, drop >1000 µg/m³, log1p, fill gaps ≤24 h)
-               ──► per-city z-score fitted on training years only
-               ──► windows: 168 h history ─► 72 h PM2.5 target  (chronological split)
-               ──► models (LSTM | GRU | PatchTST | XGBoost | persistence)
-               ──► evaluation on observed hours ─► FastAPI + Streamlit
-```
-
-- **Inputs (12 per hour):** PM2.5, NO2, CO, SO2, O3 (log-scaled, per-city normalised), an
-  "observed" flag for PM2.5, and hour/day-of-week/day-of-year encoded as sin/cos.
-- **Split:** train 2015–2018 · validation Jan–Jun 2019 · test Jul 2019–Jun 2020.
-  A window belongs to a split only if its whole 72-h forecast window lies inside it.
-- **Loss:** Huber, masked so that interpolated hours never count as targets.
-- **RNNs:** 2-layer LSTM/GRU (64 units) → final state + city embedding → MLP → 72 outputs.
-- **PatchTST** ([Nie et al., ICLR 2023](https://arxiv.org/abs/2211.14730)): RevIN normalisation,
-  24-h patches (stride 12) as tokens, a shared 3-layer Transformer encoder per channel, and a head
-  that combines the PM2.5 tokens with a pooled summary of all pollutants.
-- **XGBoost:** one model per horizon on lag, rolling-statistic, co-pollutant and calendar features.
-
-## Run it
+## Quick start
 
 ```bash
-pip install -r requirements.txt && pip install -e .
-# Download "Air Quality Data in India (2015-2020)" from Kaggle (rohanrao) and put
-# city_hour.csv in data/raw/
-bash scripts/run_all.sh          # prepare → baselines → 3 deep models → evaluate (~45 min on CPU)
-pytest -q                        # unit tests
+git clone https://github.com/Mayanknishad9/AirCast.git
+cd AirCast
+pip install -r requirements.txt
+pip install -e .
 
-uvicorn api.main:app --reload    # API docs at http://127.0.0.1:8000/docs
-streamlit run app/streamlit_app.py
+# Trained weights are included in models/. To run the dashboard or API, prepare the data once:
+#   download city_hour.csv from Kaggle into data/raw/
+python -c "from aircast.data import prepare; prepare()"
+
+streamlit run app/streamlit_app.py          # interactive dashboard
+uvicorn api.main:app --reload               # API docs at http://127.0.0.1:8000/docs
+pytest -q                                   # unit tests
 ```
 
-### API
-
-| Endpoint | What it does |
-|---|---|
-| `GET /health` | model in use and available cities |
-| `GET /forecast/{city}?origin=2019-10-28T00:00` | replay a 72-h forecast from the archive, with actuals |
-| `POST /forecast` | forecast from your own ≥168 h of hourly readings (e.g. a KAAI unit) |
-
-```json
-POST /forecast
-{"profile_city": "Jaipur",
- "readings": [{"time": "2026-10-01T00:00", "PM2.5": 82.0, "NO2": 31.0}, "..."]}
-```
-
-Responses include the hourly forecast, an Indian AQI band for every hour, and daily means.
-
-### Docker
+Reproduce everything from scratch (about 45 minutes on a CPU):
 
 ```bash
-bash scripts/run_all.sh                       # produces data/processed and models/
+bash scripts/run_all.sh     # prepare → baselines → LSTM, GRU, PatchTST → evaluation + figures
+```
+
+Docker:
+
+```bash
 docker build -t aircast . && docker run -p 8000:8000 aircast
 ```
 
-## Project layout
+## API
+
+| Endpoint | Description |
+|---|---|
+| `GET /health` | Model in use and available cities |
+| `GET /cities` | Each city and the date range you can forecast from |
+| `GET /forecast/{city}?origin=2019-10-28T00:00` | Replay a 72-hour forecast from the archive, with actual values |
+| `POST /forecast` | Forecast from your own ≥168 hours of hourly readings |
+
+```json
+POST /forecast
+{
+  "profile_city": "Jaipur",
+  "readings": [
+    {"time": "2026-10-01T00:00", "PM2.5": 82.0, "NO2": 31.0},
+    "... at least 168 hourly rows ..."
+  ]
+}
+```
+
+Every response includes the hourly forecast, an Indian AQI band for each hour (Good → Severe) and
+daily means.
+
+## Project structure
 
 ```
-src/aircast/
-  config.py      cities, horizons, split dates, AQI bands
-  data.py        loading, cleaning, normalisation, windowing, sensor adapter
-  models.py      LSTM/GRU forecaster, PatchTST
-  baselines.py   persistence, XGBoost
-  train.py       training loop with early stopping
-  evaluate.py    metrics, model selection, figures
-  predict.py     inference shared by API and dashboard
-api/main.py            FastAPI service
-app/streamlit_app.py   interactive dashboard
-reports/               results.md, results.json, figures/
-models/                trained weights and training histories
+AirCast/
+├── src/aircast/
+│   ├── config.py       cities, horizons, split dates, AQI bands
+│   ├── data.py         loading, cleaning, normalisation, windowing, sensor adapter
+│   ├── models.py       LSTM/GRU forecaster and PatchTST
+│   ├── baselines.py    persistence and XGBoost
+│   ├── train.py        training loop with early stopping
+│   ├── evaluate.py     metrics, model selection, figures
+│   └── predict.py      inference shared by the API and dashboard
+├── api/main.py              FastAPI service
+├── app/streamlit_app.py     Streamlit dashboard
+├── models/                  trained weights (.pt) and training histories
+├── reports/                 results.md, results.json, figures/
+├── scripts/run_all.sh       end-to-end pipeline
+├── tests/                   unit tests
+├── Dockerfile
+└── requirements.txt
 ```
 
-## Next steps
+## Limitations and future work
 
-1. **Weather inputs** — wind speed/direction, temperature, humidity and boundary-layer height
-   (ERA5 or Open-Meteo); the main driver of the spikes the models miss.
-2. **Fire data** — NASA FIRMS active-fire counts over Punjab/Haryana for the Oct–Nov season.
-3. **More training windows** — set `TRAIN_STRIDE = 1` in `config.py` on a GPU (6× more data);
-   PatchTST in particular is data-limited.
-4. **KAAI integration** — log inlet/outlet PM2.5 and CO₂ per unit; fine-tune the GRU on that
-   data to forecast purifier load and detect performance drops.
+- **No weather or fire data.** Adding wind, temperature, humidity and boundary-layer height (ERA5 or
+  Open-Meteo) and NASA FIRMS crop-fire counts is the clearest route to catching extreme spikes.
+- **CPU-limited training.** Set `TRAIN_STRIDE = 1` in `config.py` on a GPU for 6× more training
+  windows; PatchTST in particular is data-limited.
+- **Data ends in mid-2020.** The models should be retrained on recent CPCB data before real-world use.
 
-## Data
+## KAAI integration
 
-CPCB hourly city-level readings, via Kaggle: *Air Quality Data in India (2015–2020)* by
-Vopani (rohanrao). The raw data is not redistributed in this repository.
+AirCast was built as the forecasting layer for **KAAI**, a microalgae air purifier by Matiyari
+Technology. A sensor adapter (`aircast.data.load_sensor_csv`) and the `POST /forecast` endpoint accept
+any hourly logger, so KAAI units can feed inlet/outlet readings into the same models to forecast
+purifier load and flag performance drops.
+
+## Acknowledgements
+
+- Guide: **Dr. Ram Kumar**, Manipal University Jaipur
+- Data: Central Pollution Control Board, compiled on Kaggle by Vopani (rohanrao)
+- PatchTST: Nie, Nguyen, Sinthong and Kalagnanam, *A Time Series is Worth 64 Words*, ICLR 2023
+
+## License
+
+Released under the [MIT License](LICENSE).
