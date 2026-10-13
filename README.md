@@ -12,7 +12,7 @@
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 **Deep Learning Project · B.Tech CSE (Data Science), Semester V · Manipal University Jaipur**
-Author: **Mayank** · Guide: **Dr. Ram Kumar**
+Author: **Mayank** · Guide: **Dr. Ram Kumar Yadav**
 
 </div>
 
