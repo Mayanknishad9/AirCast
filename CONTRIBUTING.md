@@ -28,7 +28,14 @@ pip install -e .
    pytest
    ```
 
-5. Open a pull request that explains what changed and why. CI runs the tests on every pull request.
+5. Run the linter and the security scanner, and fix what they report:
+
+   ```bash
+   ruff check .
+   bandit -r src api app -ll
+   ```
+
+6. Open a pull request that explains what changed and why. CI runs the tests, ruff and bandit on every pull request.
 
 ## Coding style
 

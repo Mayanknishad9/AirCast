@@ -11,22 +11,22 @@ import numpy as np
 import pandas as pd
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-from . import config as C  # noqa: E402
-from .data import Prepared  # noqa: E402
+from . import config as C
+from .data import Prepared
 
 MODELS = ["persistence", "xgboost", "lstm", "gru", "patchtst"]
 LABELS = {"persistence": "Persistence", "daily_naive": "Daily naive", "xgboost": "XGBoost",
           "lstm": "LSTM", "gru": "GRU", "patchtst": "PatchTST"}
 DEEP = ["lstm", "gru", "patchtst"]
 STYLE = {  # baselines recede in grey; deep models carry the colour
-    "persistence": dict(color="#9a9893", ls=(0, (4, 3)), lw=1.6),
-    "daily_naive": dict(color="#9a9893", ls=(0, (1, 2)), lw=1.8),
-    "xgboost": dict(color="#52514e", ls="-", lw=1.6),
-    "lstm": dict(color="#2a78d6", ls="-", lw=2),
-    "gru": dict(color="#eb6834", ls="-", lw=2),
-    "patchtst": dict(color="#1baf7a", ls="-", lw=2.4),
+    "persistence": {"color": "#9a9893", "ls": (0, (4, 3)), "lw": 1.6},
+    "daily_naive": {"color": "#9a9893", "ls": (0, (1, 2)), "lw": 1.8},
+    "xgboost": {"color": "#52514e", "ls": "-", "lw": 1.6},
+    "lstm": {"color": "#2a78d6", "ls": "-", "lw": 2},
+    "gru": {"color": "#eb6834", "ls": "-", "lw": 2},
+    "patchtst": {"color": "#1baf7a", "ls": "-", "lw": 2.4},
 }
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e6e5e0"
 
@@ -183,7 +183,7 @@ def main():
               "Delhi around Diwali (27 Oct 2019) and the November smog episode", "delhi_diwali_2019.png")
     fig_event(data, te, y, preds, best, "Delhi", "2020-03-01", "2020-04-30",
               "Delhi into the COVID-19 lockdown (from 25 Mar 2020)", "delhi_lockdown_2020.png")
-    out = {"best_model": best, "val_loss": val, "n_test_windows": int(len(te)), "models": res}
+    out = {"best_model": best, "val_loss": val, "n_test_windows": len(te), "models": res}
     (C.REPORTS / "results.json").write_text(json.dumps(out, indent=1))
     md = table_md(res)
     (C.REPORTS / "results.md").write_text(

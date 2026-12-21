@@ -1,7 +1,6 @@
 """Forecasting models. All map x (B, L, F) + site id (B,) -> PM2.5 forecast (B, H) in z-space."""
 from __future__ import annotations
 
-
 import torch
 from torch import nn
 
@@ -52,7 +51,7 @@ class PatchTST(nn.Module):
         )
 
     def forward(self, x, site):
-        B, L, F = x.shape
+        B, _L, F = x.shape
         mean = x.mean(1, keepdim=True)
         std = x.std(1, keepdim=True).clamp_min(1e-3)
         xn = ((x - mean) / std).permute(0, 2, 1)                              # B, F, L

@@ -3,7 +3,14 @@ import pandas as pd
 import torch
 
 from aircast import config as C
-from aircast.data import FEATURES, TARGET_IDX, Normalizer, build_matrix, clean_site, window_starts
+from aircast.data import (
+    FEATURES,
+    TARGET_IDX,
+    Normalizer,
+    build_matrix,
+    clean_site,
+    window_starts,
+)
 from aircast.models import build
 
 
@@ -17,7 +24,7 @@ def fake_site(hours=400, seed=0):
 
 
 def test_cleaning_and_matrix():
-    logv, obs, raw = clean_site(fake_site())
+    logv, obs, _raw = clean_site(fake_site())
     assert not obs[50:60].any() and not obs[100]
     assert logv[C.TARGET].iloc[50:60].notna().all()       # gap filled for model input
     norm = Normalizer()
@@ -41,3 +48,13 @@ def test_models_output_shape():
     for name in ["lstm", "gru", "patchtst"]:
         m = build(name, len(FEATURES), C.HORIZON, 3, TARGET_IDX, C.INPUT_LEN)
         assert m(x, s).shape == (4, C.HORIZON)
+
+
+def test_shipped_checkpoints_load_with_weights_only():
+    # weights_only=True refuses pickled code, so a tampered .pt file cannot run code on load.
+    ckpts = sorted(C.MODELS.glob("*.pt"))
+    assert ckpts
+    for path in ckpts:
+        ckpt = torch.load(path, map_location="cpu", weights_only=True)
+        m = build(path.stem, len(FEATURES), C.HORIZON, len(ckpt["sites"]), TARGET_IDX, C.INPUT_LEN)
+        m.load_state_dict(ckpt["state"])

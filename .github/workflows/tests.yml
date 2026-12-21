@@ -29,3 +29,17 @@ jobs:
           pip install -e .
       - name: Run tests
         run: pytest -v
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install linters
+        run: pip install ruff==0.17.8 bandit==1.9.4
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Static security analysis (bandit, medium severity and up)
+        run: bandit -r src api app -ll

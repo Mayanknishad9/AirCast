@@ -90,7 +90,7 @@ def train(name: str, epochs=15, bs=256, lr=1e-3, patience=3, threads=None):
             print("  early stop")
             break
 
-    model.load_state_dict(torch.load(ckpt)["state"])
+    model.load_state_dict(torch.load(ckpt, weights_only=True)["state"])
     te = data.index["test"]
     pred = data.to_ugm3(te, predict(model, data, te))
     C.PREDS.mkdir(parents=True, exist_ok=True)

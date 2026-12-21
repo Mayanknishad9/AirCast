@@ -1,5 +1,4 @@
 """AirCast dashboard.   streamlit run app/streamlit_app.py"""
-import json
 import sys
 from pathlib import Path
 
@@ -9,8 +8,8 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from aircast import config as C  # noqa: E402
-from aircast.predict import get_forecaster  # noqa: E402
+from aircast import config as C
+from aircast.predict import get_forecaster
 
 BAND_COLORS = {"Good": "#1baf7a", "Satisfactory": "#7cc36a", "Moderate": "#eda100",
                "Poor": "#eb6834", "Very Poor": "#e34948", "Severe": "#8b1a1a"}

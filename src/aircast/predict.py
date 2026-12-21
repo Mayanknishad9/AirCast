@@ -26,7 +26,7 @@ class Forecaster:
     def __init__(self, model_name: str | None = None):
         self.name = model_name or default_model()
         self.data = Prepared()
-        ckpt = torch.load(C.MODELS / f"{self.name}.pt", map_location="cpu")
+        ckpt = torch.load(C.MODELS / f"{self.name}.pt", map_location="cpu", weights_only=True)
         self.model = build(self.name, len(FEATURES), C.HORIZON, len(self.data.sites), TARGET_IDX, C.INPUT_LEN)
         self.model.load_state_dict(ckpt["state"])
         self.model.eval()
