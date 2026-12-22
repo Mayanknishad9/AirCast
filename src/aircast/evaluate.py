@@ -184,11 +184,12 @@ def main():
     fig_event(data, te, y, preds, best, "Delhi", "2020-03-01", "2020-04-30",
               "Delhi into the COVID-19 lockdown (from 25 Mar 2020)", "delhi_lockdown_2020.png")
     out = {"best_model": best, "val_loss": val, "n_test_windows": len(te), "models": res}
-    (C.REPORTS / "results.json").write_text(json.dumps(out, indent=1))
+    (C.REPORTS / "results.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     md = table_md(res)
     (C.REPORTS / "results.md").write_text(
         f"# Test results (Jul 2019 – Jun 2020, {len(te):,} forecast windows, 7 cities)\n\n"
-        f"Errors in µg/m³ on genuinely observed hours only. Best deep model: **{LABELS[best]}**.\n\n{md}\n")
+        f"Errors in µg/m³ on genuinely observed hours only. Best deep model: **{LABELS[best]}**.\n\n{md}\n",
+        encoding="utf-8")
     print(md)
     return out
 

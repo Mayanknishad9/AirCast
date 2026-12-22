@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
 - Test that every shipped checkpoint in `models/` loads with `weights_only=True`.
 
 ### Fixed
+- Forecasts are rejected when real PM2.5 covers less than 75% of the input week, instead of running on zeros.
+- `POST /forecast` no longer returns 500 for an empty list or mixed timezone offsets, and rejects infinite values.
+- The API returns 503 and the dashboard shows a message when the data has not been prepared.
+- Report files are read and written as UTF-8 (they were garbled on Windows).
+- `requirements.txt` asks for Streamlit 1.51 or newer; the dashboard fails on older versions.
 - Model checkpoints are loaded with `torch.load(..., weights_only=True)`, so a tampered `.pt` file cannot run code when loaded.
 - Lint warnings reported by ruff (unused import, unsorted imports, unused variables).
 

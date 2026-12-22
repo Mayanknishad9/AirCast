@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🌫️ AirCast
+# AirCast
 
 ### Forecasting India's air pollution 72 hours ahead with deep learning
 
@@ -25,7 +25,7 @@ evaluated on a full held-out year containing Diwali 2019, the 2019–20 winter s
 COVID-19 lockdown. It ships as a **FastAPI service**, a **Streamlit dashboard** and a **Docker** image.
 
 > **Headline:** the GRU cuts 72-hour forecast error by **21%** versus persistence
-> (RMSE 35.8 vs 45.2 µg/m³) over 61,000 forecasts in a year it never saw.
+> (RMSE 35.8 vs 45.2 µg/m³) over 60,998 forecast windows in a year it never saw.
 
 <p align="center"><img src="reports/figures/presentation/window_dark.png" alt="A typical 72-hour forecast for Delhi" width="100%"></p>
 <p align="center"><sub>A typical (median-error) Delhi winter forecast: 7 days of input on the left, the GRU's 72-hour forecast (green) against what actually happened (white).</sub></p>
@@ -145,6 +145,9 @@ Held-out test year, 7 cities. Errors in µg/m³ on measured hours only.
 
 ## Quick start
 
+Needs Python 3.10+. The repository has trained weights but **no data**: every forecast, including one
+from your own readings, needs the city scaling built from the Kaggle file below (Kaggle account required).
+
 ```bash
 git clone https://github.com/Mayanknishad9/AirCast.git
 cd AirCast
@@ -166,11 +169,18 @@ Reproduce everything from scratch (about 45 minutes on a CPU):
 bash scripts/run_all.sh     # prepare → baselines → LSTM, GRU, PatchTST → evaluation + figures
 ```
 
+This overwrites the weights in `models/` and the files in `reports/`.
+
 Docker:
 
 ```bash
-docker build -t aircast . && docker run -p 8000:8000 aircast
+docker build -t aircast .
+docker run -p 8000:8000 -v "$(pwd)/data:/app/data" aircast                       # API
+docker run -p 8501:8501 -v "$(pwd)/data:/app/data" aircast \
+  streamlit run app/streamlit_app.py --server.address 0.0.0.0                    # dashboard
 ```
+
+Run the prepare step first so that `data/processed/` exists.
 
 ## API
 
@@ -194,6 +204,10 @@ POST /forecast
 
 Every response includes the hourly forecast, an Indian AQI band for each hour (Good → Severe) and
 daily means.
+
+Status codes: `404` unknown city in the URL; `422` invalid input, under 168 hours of history, or real
+PM2.5 for less than 75% of the last 168 hours (the same floor the training windows use); `503` data not
+prepared. Timezone offsets are dropped, not converted: send local clock time, as in the CPCB data.
 
 ## Project structure
 
@@ -219,6 +233,12 @@ AirCast/
 
 ## Limitations and future work
 
+- **A research project, not a health warning system.** Do not use it for health or safety decisions.
+- **Seven cities only.** Your own readings are scaled with the statistics of the `profile_city` you pick;
+  accuracy on other places or sensors has not been measured.
+- **Big spikes are under-predicted** (see the Diwali figure above).
+- **The API has no authentication or rate limit.** Do not expose it to the internet as it is.
+
 - **No weather or fire data.** Adding wind, temperature, humidity and boundary-layer height (ERA5 or
   Open-Meteo) and NASA FIRMS crop-fire counts is the clearest route to catching extreme spikes.
 - **CPU-limited training.** Set `TRAIN_STRIDE = 1` in `config.py` on a GPU for 6× more training
@@ -228,9 +248,9 @@ AirCast/
 ## KAAI integration
 
 AirCast was built as the forecasting layer for **KAAI**, a microalgae air purifier by Matiyari
-Technology. A sensor adapter (`aircast.data.load_sensor_csv`) and the `POST /forecast` endpoint accept
-any hourly logger, so KAAI units can feed inlet/outlet readings into the same models to forecast
-purifier load and flag performance drops.
+Technology. A sensor adapter (`aircast.data.load_sensor_csv`) reads a logger's CSV into hourly data, and
+`POST /forecast` accepts hourly readings as JSON. Forecasting purifier load and flagging performance
+drops are ideas for later; no code for them exists here.
 
 ## Acknowledgements
 

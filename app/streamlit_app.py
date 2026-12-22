@@ -25,7 +25,11 @@ def forecaster():
     return get_forecaster()
 
 
-f = forecaster()
+try:
+    f = forecaster()
+except FileNotFoundError as e:
+    st.error(str(e))
+    st.stop()
 c1, c2, c3 = st.columns([1, 1, 1])
 city = c1.selectbox("City", f.cities, index=0)
 lo, hi = f.origin_range(city)
@@ -35,7 +39,11 @@ day = c2.date_input("Forecast from (date)", value=pd.Timestamp("2019-10-25").dat
 hour = c3.slider("Hour", 0, 23, 0)
 origin = pd.Timestamp(day) + pd.Timedelta(hours=hour)
 
-res = f.forecast_city(city, origin)
+try:
+    res = f.forecast_city(city, origin)
+except ValueError as e:
+    st.error(str(e))
+    st.stop()
 
 cols = st.columns(3)
 for col, d in zip(cols, res["daily_mean"]):
@@ -70,7 +78,7 @@ if len(fc_ok):
 results = C.REPORTS / "results.md"
 if results.exists():
     with st.expander("How the models compare on the whole test year"):
-        st.markdown(results.read_text().split("\n", 2)[2])
+        st.markdown(results.read_text(encoding="utf-8").split("\n", 2)[2])
         for fig in ["rmse_vs_horizon.png", "rmse_by_city.png"]:
             if (C.FIGURES / fig).exists():
                 st.image(str(C.FIGURES / fig))
