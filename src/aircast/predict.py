@@ -17,6 +17,14 @@ def aqi_label(v: float) -> str:
     return C.AQI_LABELS[int(np.digitize(v, C.AQI_BINS[1:-1]))]
 
 
+def _require_observed(observed: np.ndarray) -> None:
+    """Same floor as training windows: missing PM2.5 reaches the model as zeros, so reject it."""
+    share = float(observed.mean())
+    if share < C.MIN_INPUT_OBS:
+        raise ValueError(f"need real PM2.5 readings for at least {C.MIN_INPUT_OBS:.0%} of the last "
+                         f"{C.INPUT_LEN} hours, got {share:.0%}")
+
+
 def default_model() -> str:
     f = C.REPORTS / "results.json"
     return json.loads(f.read_text())["best_model"] if f.exists() else "patchtst"
@@ -53,6 +61,7 @@ class Forecaster:
         if t < C.INPUT_LEN or t >= len(times):
             lo, hi = self.origin_range(city)
             raise ValueError(f"origin must be between {lo} and {hi} for {city}")
+        _require_observed(self.data.obs[i][t - C.INPUT_LEN:t])
         pred = self._run(self.data.X[i][t - C.INPUT_LEN:t], i)
         hist_t = times[t - C.INPUT_LEN:t]
         fut_t = pd.date_range(pd.Timestamp(times[t]), periods=C.HORIZON, freq="h")
@@ -77,6 +86,7 @@ class Forecaster:
         if len(df) < C.INPUT_LEN:
             raise ValueError(f"need at least {C.INPUT_LEN} hours of history, got {len(df)}")
         logv, observed, raw = clean_site(df.iloc[-C.INPUT_LEN:])
+        _require_observed(observed)
         X = build_matrix(profile_city, logv, observed, self.data.norm)
         i = self.data.sites.index(profile_city)
         pred = self._run(X, i)

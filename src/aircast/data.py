@@ -148,7 +148,7 @@ def prepare(path=C.DATA_RAW, out=C.PROCESSED):
         print(f"{site:10s} hours={len(times):6d}  observed={observed.mean():.0%}  windows={counts}")
     meta["normalizer"] = norm.stats
     np.savez_compressed(out / "dataset.npz", **arrays)
-    (out / "meta.json").write_text(json.dumps(meta, indent=1))
+    (out / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta
 
 
@@ -158,7 +158,10 @@ class Prepared:
     """In-memory view of the prepared dataset."""
 
     def __init__(self, folder=C.PROCESSED):
-        self.meta = json.loads((folder / "meta.json").read_text())
+        if not (folder / "dataset.npz").exists() or not (folder / "meta.json").exists():
+            raise FileNotFoundError(f"no prepared data in {folder}: put city_hour.csv in data/raw/ and run "
+                                    'python -c "from aircast.data import prepare; prepare()"')
+        self.meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         z = np.load(folder / "dataset.npz")
         self.sites = self.meta["sites"]
         self.norm = Normalizer(self.meta["normalizer"])
